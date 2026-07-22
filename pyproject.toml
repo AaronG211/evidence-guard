@@ -16,6 +16,9 @@ dependencies = [
     "uvicorn>=0.30",
 ]
 
+[project.optional-dependencies]
+test = ["pytest"]
+
 # pyproject.toml lives *inside* the package directory, so map the `agent_skeleton`
 # import package to "." (this directory). Subpackages must be listed explicitly:
 # with package-dir mapped to ".", setuptools find-discovery would treat

@@ -89,11 +89,22 @@ stated reason, plus a `limitations` field. "No retraction found" is always repor
 as *absence of a flag, not proof* — registries lag recent retractions.
 
 **Anti-hallucination, enforced in code.** [`prompt.py`](prompt.py)'s
-`normalize_result()` walks the tool log, collects every DOI/PMID a tool actually
-returned, and cross-checks the model's citation list against it. A citation the
-tools never returned is forced to `verified: false`, a warning is attached, and the
-answer's confidence is capped at `medium`. A misbehaving model cannot smuggle an
-invented citation through as verified.
+`normalize_result()` walks the tool log and enforces four things the prompt alone
+cannot guarantee:
+
+1. **Grounding** — a citation is only credible if a tool *attested its existence*.
+   Identifiers echoed back by "not found" results deliberately do **not** count
+   (so a model that invents a DOI and then dutifully verifies it cannot launder
+   the identifier into "verified" — a bypass we found in our own review and now
+   regression-test).
+2. **Retraction verdicts cannot be suppressed** — if `check_retraction` (or a
+   search result flag) marked a paper retracted, the citation is forced to
+   `retracted: true` with a warning, whatever the model claimed.
+3. **Metadata fidelity** — the citation's title/journal/year are cross-checked
+   against the tool record for that identifier; on a gross mismatch the
+   registry's metadata replaces the model's, with a warning.
+4. **Confidence capping** — any warning caps claimed confidence at `medium`, and
+   out-of-contract confidence values are normalized to `low`.
 
 **Privacy.** The only data sent upstream is the search query / identifier itself, to
 three public scholarly APIs. No user data is stored. Optional `CONTACT_EMAIL` (for
@@ -121,7 +132,7 @@ Every reply is dual-channel: a human-readable message plus this stable JSON
   "answer": "Semaglutide shows sustained weight loss vs placebo [1] ...",
   "citations": [
     {"ref": 1, "doi": "10.1001/jama.2021.3224", "pmid": "33755728",
-     "title": "Effect of Continued Weekly Subcutaneous Semaglutide ...",
+     "openalex_id": "", "title": "Effect of Continued Weekly Subcutaneous Semaglutide ...",
      "journal": "JAMA", "year": "2021", "source": "pubmed",
      "verified": true, "retracted": false, "grounded_in_tool_results": true}
   ],
@@ -134,6 +145,14 @@ Every reply is dual-channel: a human-readable message plus this stable JSON
   "warnings": []
 }
 ```
+
+`confidence` is always exactly one of `high|medium|low`. Two transport details
+inherited from the template's A2A executor: the delivered `DataPart` also carries
+`response_text` (the human-readable channel) plus `skill_hint` / `chosen_skill` /
+`context_id` / `task_id`; and if the LLM call itself fails (bad key, rate limit),
+the task fails with a `skeleton_error` artifact shaped
+`{status, error, context_id, task_id}` instead of the keys above — consumers
+should gate on task state before parsing.
 
 ## Setup & deployment
 
@@ -149,9 +168,14 @@ python -m agent_skeleton.serve check      # schema/function alignment — no net
 python -m agent_skeleton.serve serve-a2a  # serve over A2A on port 9110
 ```
 
+- **`.env` is auto-loaded at startup** (stdlib parser in `config.py`; cwd first,
+  then the package dir). Variables already exported in the shell take precedence.
 - **Entry point:** Path A tool-loop agent — `python -m agent_skeleton.serve serve-a2a`
   (card: `agent.card.json`, port `9110`, overridable via `AGENT_A2A_HOST` /
   `AGENT_A2A_PORT` / `AGENT_A2A_URL`).
+- **Binding:** defaults to `127.0.0.1` (the served app has no auth). For
+  AgenticNetwork/container deployment, where other hosts must reach the agent,
+  set `AGENT_A2A_HOST=0.0.0.0`.
 - **Environment variables:** see [`.env.example`](.env.example). `OPENAI_API_KEY` is
   required (any non-empty placeholder if pointing `OPENAI_BASE_URL` at vLLM);
   `AGENT_MODEL` defaults to `gpt-4o-mini`; `CONTACT_EMAIL` is optional.
@@ -162,11 +186,14 @@ python -m agent_skeleton.serve serve-a2a  # serve over A2A on port 9110
 ## Testing
 
 ```bash
-# Offline (hermetic — validation, grounding enforcement, graceful failures):
+pip install -e '.[test]'      # pulls pytest (not a runtime dependency)
+
+# Offline (hermetic — validation, grounding/retraction/metadata enforcement,
+# network-failure semantics via a mocked HTTP layer):
 python -m pytest --pyargs agent_skeleton.tests -q
 
 # Live API smoke tests (real PubMed/OpenAlex/Crossref calls, incl. the
-# Wakefield-1998 retraction case):
+# Wakefield-1998 retraction and a Crossref-only fresh retraction):
 RUN_LIVE=1 python -m pytest --pyargs agent_skeleton.tests.test_evidence_tools -q
 ```
 
@@ -174,20 +201,22 @@ RUN_LIVE=1 python -m pytest --pyargs agent_skeleton.tests.test_evidence_tools -q
 > template-inherited packaging issue (the repo root is itself a package directory).
 > Documented with repro steps in [FEEDBACK.md](FEEDBACK.md).
 
-Verified before submission: `serve check` passes, all offline + live tests pass
-(11/11), the A2A server boots, and `/.well-known/agent-card.json` serves the card.
+Verified before submission: `serve check` passes, offline suite 31/31, live suite
+24/24, the A2A server boots, and `/.well-known/agent-card.json` serves the card.
 
 ## Starter-repo feedback
 
 The friction and bugs we hit in `agent-skeleton`, written up with repro steps,
-expected vs. actual behavior, and suggested fixes: **[FEEDBACK.md](FEEDBACK.md)**
-(filed as GitHub issues — links inside).
+expected vs. actual behavior, and suggested fixes: **[FEEDBACK.md](FEEDBACK.md)**.
+Each item is being filed as a GitHub issue on the starter repo; links are added
+there as they are filed.
 
 ## Files changed vs. the template
 
 Exactly the template's designated "write" zones, plus tests and docs:
 `tool_schemas.py`, `tools.py`, `prompt.py`, `agent.card.json`,
-`config.py` (name + step cap), `tests/test_evidence_tools.py`,
+`config.py` (name, step cap, safe host default, `.env` loading),
+`pyproject.toml` (project name + `test` extra), `tests/test_evidence_tools.py`,
 `tests/test_wrapper.py` (demo-tool assertions updated), `.env.example`,
 `README.md`, `FEEDBACK.md`. All frozen plumbing (`llm_loop.py`, `executor.py`,
 `serve.py`, …) is untouched.

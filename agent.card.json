@@ -1,0 +1,65 @@
+{
+  "name": "Evidence Guard",
+  "description": "A literature-evidence agent for researchers: searches PubMed and OpenAlex, verifies that every citation actually exists (Crossref/PubMed/OpenAlex), and checks retraction status before citing. Returns a structured, auditable evidence bundle — it never presents a citation its tools did not return.",
+  "url": "http://127.0.0.1:9110/",
+  "version": "1.0.0",
+  "protocolVersion": "0.3.0",
+  "preferredTransport": "JSONRPC",
+  "provider": {
+    "organization": "WashU DTRC Hackathon — Evidence Guard team",
+    "url": "https://github.com/aarongao211/evidence-guard"
+  },
+  "capabilities": {
+    "streaming": true,
+    "pushNotifications": false,
+    "stateTransitionHistory": true
+  },
+  "defaultInputModes": ["text/plain", "application/json"],
+  "defaultOutputModes": ["text/plain", "application/json"],
+  "securitySchemes": {},
+  "security": [],
+  "skills": [
+    {
+      "id": "evidence-guard/literature-search",
+      "name": "Search and synthesize verified literature",
+      "description": "Search PubMed (biomedical) and OpenAlex (all fields) for a research question, run retraction checks on key papers, and return a synthesis in which every claim is tied to a verified, real database record. Reports confidence and limitations; asks a clarifying question instead of guessing when the query is too vague.",
+      "tags": ["evidence-guard/literature-search", "literature", "research", "read"],
+      "examples": [
+        "Find systematic reviews on semaglutide for weight loss in adults without diabetes, and check none are retracted.",
+        "What does recent literature say about microplastics in drinking water? Give me only verified citations.",
+        "Summarize the evidence on mindfulness interventions for graduate-student anxiety."
+      ],
+      "inputModes": ["text/plain", "application/json"],
+      "outputModes": ["text/plain", "application/json"],
+      "security": []
+    },
+    {
+      "id": "evidence-guard/verify-citation",
+      "name": "Verify a citation exists",
+      "description": "Given a DOI, PMID, or title, confirm the record exists in Crossref, PubMed, or OpenAlex and return its real metadata. Title-only lookups return a match-confidence score; a near-miss is reported as 'possible match — needs human confirmation', never silently accepted. Useful for auditing reference lists and AI-generated bibliographies.",
+      "tags": ["evidence-guard/verify-citation", "citation", "integrity", "read"],
+      "examples": [
+        "Does this DOI exist: 10.1001/jama.2021.3224?",
+        "Verify PMID 36578889 and give me its full metadata.",
+        "Is there a real paper titled 'Effect of continued weekly subcutaneous semaglutide vs placebo on weight loss maintenance'?"
+      ],
+      "inputModes": ["text/plain", "application/json"],
+      "outputModes": ["text/plain", "application/json"],
+      "security": []
+    },
+    {
+      "id": "evidence-guard/retraction-check",
+      "name": "Check retraction status",
+      "description": "Check whether a paper has been retracted, combining OpenAlex (Retraction Watch data), Crossref update notices, and PubMed publication types. Returns a per-source evidence trail and an explicit note that 'no retraction found' is not absolute proof.",
+      "tags": ["evidence-guard/retraction-check", "retraction", "integrity", "read"],
+      "examples": [
+        "Has the paper with DOI 10.1016/S0140-6736(97)11096-0 been retracted?",
+        "Check retraction status for PMID 9500320.",
+        "Before I cite these three DOIs in my grant, check if any were retracted."
+      ],
+      "inputModes": ["text/plain", "application/json"],
+      "outputModes": ["text/plain", "application/json"],
+      "security": []
+    }
+  ]
+}

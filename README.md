@@ -223,5 +223,5 @@ Exactly the template's designated "write" zones, plus tests and docs:
 
 ## Team
 
-Aaron Gao (aarongao211@gmail.com) — WashU DTRC AI Agents for Research Hackathon,
-July 2026.
+Aaron Gao (aarongao211@gmail.com), Brian Zhou — WashU DTRC AI Agents for Research
+Hackathon, July 2026.
